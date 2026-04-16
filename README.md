@@ -7,9 +7,9 @@ Starter MetaTrader 5 Expert Advisor for:
 
 ## Added baseline EA
 - `MultiMarketEA.mq5`
-- EMA crossover example (M15)
+- EMA crossover example (configurable timeframe)
 - Configurable symbols (`InpAllowedSymbols` CSV)
-- Basic risk controls (lot size, SL/TP, magic number)
+- Basic risk controls (lot size, SL/TP, slippage, magic number)
 - One open position per symbol/magic
 
 ## How to continue

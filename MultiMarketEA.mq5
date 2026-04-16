@@ -2,15 +2,18 @@
 #property description "Starter multi-market EA for Forex, Indices, and Futures"
 
 input string InpAllowedSymbols = ""; // Optional CSV: e.g. EURUSD,US100,GER40,XAUUSD
+input ENUM_TIMEFRAMES InpSignalTimeframe = PERIOD_M15;
 input int InpFastMAPeriod = 9;
 input int InpSlowMAPeriod = 21;
 input double InpLotSize = 0.10;
 input int InpStopLossPoints = 300;
 input int InpTakeProfitPoints = 600;
+input int InpDeviationPoints = 20;
 input long InpMagicNumber = 260416;
 
 int hFastMA = INVALID_HANDLE;
 int hSlowMA = INVALID_HANDLE;
+datetime gLastSignalBar = 0;
 
 bool IsSymbolAllowed()
 {
@@ -50,19 +53,40 @@ bool HasOpenPosition()
    return false;
 }
 
+bool IsNewSignalBar()
+{
+   datetime currentBar = iTime(_Symbol, InpSignalTimeframe, 0);
+   if(currentBar == 0)
+      return false;
+
+   if(currentBar == gLastSignalBar)
+      return false;
+
+   gLastSignalBar = currentBar;
+   return true;
+}
+
 bool GetSignal(bool &buySignal, bool &sellSignal)
 {
    buySignal = false;
    sellSignal = false;
 
-   double fast[2], slow[2];
-   if(CopyBuffer(hFastMA, 0, 0, 2, fast) < 2)
+   double fast[3], slow[3];
+   ResetLastError();
+   if(CopyBuffer(hFastMA, 0, 0, 3, fast) < 3)
+   {
+      Print("Fast MA CopyBuffer failed. Error: ", GetLastError());
       return false;
-   if(CopyBuffer(hSlowMA, 0, 0, 2, slow) < 2)
+   }
+   ResetLastError();
+   if(CopyBuffer(hSlowMA, 0, 0, 3, slow) < 3)
+   {
+      Print("Slow MA CopyBuffer failed. Error: ", GetLastError());
       return false;
+   }
 
-   bool crossedUp = (fast[1] <= slow[1] && fast[0] > slow[0]);
-   bool crossedDown = (fast[1] >= slow[1] && fast[0] < slow[0]);
+   bool crossedUp = (fast[2] < slow[2] && fast[1] > slow[1]);
+   bool crossedDown = (fast[2] > slow[2] && fast[1] < slow[1]);
 
    buySignal = crossedUp;
    sellSignal = crossedDown;
@@ -87,7 +111,7 @@ void SubmitOrder(ENUM_ORDER_TYPE orderType)
    req.magic = InpMagicNumber;
    req.type = orderType;
    req.price = price;
-   req.deviation = 20;
+   req.deviation = InpDeviationPoints;
 
    if(InpStopLossPoints > 0)
       req.sl = (orderType == ORDER_TYPE_BUY)
@@ -105,8 +129,8 @@ void SubmitOrder(ENUM_ORDER_TYPE orderType)
 
 int OnInit()
 {
-   hFastMA = iMA(_Symbol, PERIOD_M15, InpFastMAPeriod, 0, MODE_EMA, PRICE_CLOSE);
-   hSlowMA = iMA(_Symbol, PERIOD_M15, InpSlowMAPeriod, 0, MODE_EMA, PRICE_CLOSE);
+   hFastMA = iMA(_Symbol, InpSignalTimeframe, InpFastMAPeriod, 0, MODE_EMA, PRICE_CLOSE);
+   hSlowMA = iMA(_Symbol, InpSignalTimeframe, InpSlowMAPeriod, 0, MODE_EMA, PRICE_CLOSE);
 
    if(hFastMA == INVALID_HANDLE || hSlowMA == INVALID_HANDLE)
       return INIT_FAILED;
@@ -125,6 +149,9 @@ void OnDeinit(const int reason)
 void OnTick()
 {
    if(!IsSymbolAllowed())
+      return;
+
+   if(!IsNewSignalBar())
       return;
 
    if(HasOpenPosition())
